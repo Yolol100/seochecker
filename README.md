@@ -22,6 +22,10 @@ SEO Checker turns public website targets into repeatable technical SEO evidence.
 
 The default branch never stores client truth, GSC/Ahrefs exports, target inventories or run evidence.
 
+## Static advertising-tag evidence
+
+The safe HTML core and private owner lead-batch report expose `advertising_tag_evidence`: fixed labels for visible Google Ads destinations/conversion or remarketing endpoints, and Meta Pixel configuration/library/conversion events. The same bounded HTML is reused; no added requests, API keys, raw IDs or executed tags. Plain GA/GTM, comments and unrelated hosts are not advertising evidence. `NOT_OBSERVED` only describes inspected markup; a truncated negative is `UNKNOWN`. Campaign activity, tag execution, consent compliance and landing-page quality remain `NOT_RUN`. Dynamic containers, server-side tags and consent-gated markup may not be visible. Sources: [Google tag destinations](https://developers.google.com/tag-platform/gtagjs/configure), [conversion events](https://developers.google.com/tag-platform/devguides/conversions), [Meta Pixel](https://www.facebook.com/business/tools/meta-pixel).
+
 ## Two safety levels
 
 **Safe bounded core** works on a maximum of 500 explicit public URLs. Repository-owned HTTP follows every redirect through `scripts/safe_http.py`: all DNS answers must be globally routable and each TCP connection is pinned to a validated IP while Host/SNI keeps the original hostname.

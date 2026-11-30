@@ -12,9 +12,11 @@ from urllib.parse import urljoin, urlparse
 
 try:
     from .safe_http import fetch_text
+    from .tracking_evidence import inspect_tracking_html
     from .validate_target import validate_target
 except ImportError:
     from safe_http import fetch_text
+    from tracking_evidence import inspect_tracking_html
     from validate_target import validate_target
 
 USER_AGENT = "WebactueelSEOChecker/1.9 (+https://github.com/Yolol100/seochecker)"
@@ -246,7 +248,7 @@ def robots_fetch_interpretation(status) -> dict:
     return {"state": "unknown", "default_allowed": None, "reason": f"robots_http_{code}"}
 
 
-def analyze_html(html, base_url):
+def analyze_html(html, base_url, *, truncated=False):
     parser = PageParser(); parser.feed(html)
     title = " ".join("".join(parser.title_parts).split())
     descriptions = _meta_values(parser, "name", "description")
@@ -277,7 +279,7 @@ def analyze_html(html, base_url):
     if duplicates: warnings.append("dubbele hreflang-taalcodes gevonden")
     if invalid: warnings.append("ongeldige of niet-herkende hreflang-taalcodes gevonden")
     if hreflang and not hreflang_self_reference: warnings.append("hreflang mist zelfverwijzing voor de huidige URL")
-    return {"title": title, "title_length": len(title), "meta_descriptions": descriptions, "meta_description_lengths": [len(value) for value in descriptions], "robots": robots, "googlebot": googlebot, "h1": parser.h1s, "h1_count": len(parser.h1s), "canonical": canonical, "canonical_self_referencing": len(canonical) == 1 and _normalize_url(canonical[0]) == _normalize_url(base_url), "hreflang": hreflang, "hreflang_duplicate_languages": duplicates, "hreflang_invalid_languages": invalid, "hreflang_self_reference": hreflang_self_reference, "pagination_next": pagination_next, "pagination_prev": pagination_prev, "jsonld_blocks": len(parser.jsonld_raw), "jsonld_types": sorted(jsonld_types), "jsonld_localbusiness_fields_present": sorted(jsonld_localbusiness_fields), "jsonld_errors": jsonld_errors, "indexability_blockers": blockers, "warnings": warnings}
+    return {"advertising_tag_evidence": inspect_tracking_html(html, truncated=truncated), "title": title, "title_length": len(title), "meta_descriptions": descriptions, "meta_description_lengths": [len(value) for value in descriptions], "robots": robots, "googlebot": googlebot, "h1": parser.h1s, "h1_count": len(parser.h1s), "canonical": canonical, "canonical_self_referencing": len(canonical) == 1 and _normalize_url(canonical[0]) == _normalize_url(base_url), "hreflang": hreflang, "hreflang_duplicate_languages": duplicates, "hreflang_invalid_languages": invalid, "hreflang_self_reference": hreflang_self_reference, "pagination_next": pagination_next, "pagination_prev": pagination_prev, "jsonld_blocks": len(parser.jsonld_raw), "jsonld_types": sorted(jsonld_types), "jsonld_localbusiness_fields_present": sorted(jsonld_localbusiness_fields), "jsonld_errors": jsonld_errors, "indexability_blockers": blockers, "warnings": warnings}
 
 
 def fetch(url, timeout=20, *, max_bytes=8_000_000, allow_truncate=False, accept_encoding=None):
@@ -409,7 +411,7 @@ def run(url, origin_cache: dict | None = None):
     result["content_type_is_html"] = is_html
     if is_html:
         result["googlebot_fetch_limit"] = googlebot_fetch_limit_evidence(page)
-        result.update(analyze_html(page.get("body", ""), final_url))
+        result.update(analyze_html(page.get("body", ""), final_url, truncated=bool(page.get("body_truncated"))))
         if page.get("body_truncated"):
             result.setdefault("warnings", []).append(
                 "response exceeds the current Googlebot Search 2 MB non-PDF fetch prefix; HTML after the measured prefix was not inspected"

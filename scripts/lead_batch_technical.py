@@ -76,6 +76,12 @@ def inspect_site(url, *, fetch=None, analyze=None):
                 and "text/html" in (page.headers.get("Content-Type", "").lower())):
             return "NIET_VERIFIEERBAAR", {"reason": "site_not_same_origin_html"}
         facts = analyze(page.body, page.url)
+        # Reuse the same HTML; no requests to advertising or tracking endpoints.
+        tracking = facts.get("advertising_tag_evidence") or {}
+        if page.truncated:
+            tracking = dict(tracking, scope="static_html_prefix")
+            if tracking.get("status") == "NOT_OBSERVED":
+                tracking["status"] = "UNKNOWN"
         blockers = list(facts.get("indexability_blockers") or [])
         xr = page.headers.get("X-Robots-Tag", "")
         if "noindex" in xr.lower():
@@ -93,7 +99,9 @@ def inspect_site(url, *, fetch=None, analyze=None):
             "html_truncated": bool(page.truncated),
             "rendered_ux": "NOT_RUN",
             "booking_conversion": "NOT_RUN",
+            "advertising_tag_evidence": tracking or {"status": "NOT_RUN"},
             "google_business_profile": "NOT_RUN",
+            "chatgpt_business_profile": "NOT_RUN",
             "public_reviews": "NOT_RUN",
             "ahrefs_paid_api_units": 0,
             "sales_opportunity": "NIET_BEWEZEN",
