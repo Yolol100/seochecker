@@ -1,5 +1,9 @@
+import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from seo_basic_check import analyze_html
 from tracking_evidence import inspect_tracking_html
@@ -51,6 +55,10 @@ class TrackingEvidenceTests(unittest.TestCase):
         self.assertEqual(inspect_tracking_html("", truncated=True)["status"], "UNKNOWN")
         self.assertEqual(inspect_tracking_html(
             "<script>gtag('config','AW-123');</script>", truncated=True)["status"], "OBSERVED")
+
+    def test_unclosed_conversion_calls_have_bounded_inspection(self):
+        html = "<script>" + "gtag('event','conversion',{" * 4000 + "</script>"
+        self.assertEqual(inspect_tracking_html(html)["signals"], [])
 
     def test_core_and_private_batch_reuse_html_without_tag_requests(self):
         html = "<script>gtag('config','AW-123');</script>"

@@ -32,7 +32,8 @@ def _script_signals(source, found):
             if tokens[i+5:i+7] != [",", "{"]:
                 continue
             depth = 0
-            for j in range(i+6, len(tokens)):
+            # Bound work even on malformed, adversarial inline scripts.
+            for j in range(i+6, min(len(tokens), i+262)):
                 token = tokens[j]
                 if token == "{":
                     depth += 1

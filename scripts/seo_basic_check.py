@@ -19,7 +19,7 @@ except ImportError:
     from tracking_evidence import inspect_tracking_html
     from validate_target import validate_target
 
-USER_AGENT = "WebactueelSEOChecker/1.9 (+https://github.com/Yolol100/seochecker)"
+USER_AGENT = "WebactueelSEOChecker/2.0 (+https://github.com/Yolol100/seochecker)"
 ROBOTS_MAX_RULES = 10000
 GOOGLEBOT_SEARCH_TEXT_LIMIT_BYTES = 2_000_000
 GOOGLEBOT_SEARCH_LIMIT_SOURCE = "https://developers.google.com/search/docs/crawling-indexing/googlebot"
