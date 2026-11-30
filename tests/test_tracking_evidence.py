@@ -60,8 +60,57 @@ class TrackingEvidenceTests(unittest.TestCase):
         html = "<script>" + "gtag('event','conversion',{" * 4000 + "</script>"
         self.assertEqual(inspect_tracking_html(html)["signals"], [])
 
+    def test_cookiebot_marked_advertising_code_and_image(self):
+        html = """<script type="text/plain" data-cookieconsent="statistics, marketing">
+        gtag('config','AW-123');</script>
+        <script type="text/plain" data-cookieconsent="marketing"
+        src="https://connect.facebook.net/en_US/fbevents.js"></script>
+        <img data-cookieconsent="marketing"
+        data-cookieblock-src="https://www.facebook.com/tr?id=123&amp;ev=Lead">"""
+        got = inspect_tracking_html(html)
+        self.assertEqual(got["status"], "OBSERVED")
+        self.assertEqual(got["signals"], ["google_ads_destination", "meta_conversion_event",
+                                         "meta_pixel_configuration", "meta_pixel_library"])
+        self.assertEqual(got["signals"], got["consent_marked_signals"])
+        self.assertEqual(got["unmarked_signals"], [])
+        self.assertEqual(got["tag_execution"], "NOT_RUN")
+        self.assertEqual(got["consent_compliance"], "NOT_RUN")
+        self.assertEqual(got["campaign_activity"], "NOT_RUN")
+        self.assertNotIn("123", str(got))
+
+    def test_complianz_marked_script_and_ordinary_tag_remain_distinct(self):
+        html = """<script type="text/plain" data-category="marketing" data-service="facebook">
+        fbq('init','123');</script>
+        <script>gtag('config','AW-123');</script>"""
+        got = inspect_tracking_html(html)
+        self.assertEqual(got["consent_marked_signals"], ["meta_pixel_configuration"])
+        self.assertEqual(got["unmarked_signals"], ["google_ads_destination"])
+        self.assertEqual(got["signals"], ["google_ads_destination", "meta_pixel_configuration"])
+
+    def test_markers_without_ad_code_and_unsupported_markup_still_negative(self):
+        html = """<script type="text/plain" data-cookieconsent="marketing">gtag('config','G-ABC');</script>
+        <script type="text/plain" data-cookieconsent="ignore,marketing">gtag('config','AW-123');</script>
+        <script type="application/json" data-cookieconsent="marketing">"AW-123"</script>
+        <script type="text/plain" data-category="functional">fbq('init','123');</script>
+        <script type="text/plain" data-cookieconsent="marketing"
+        src="https://www.googletagmanager.com.invalid/gtag/js?id=AW-123"></script>
+        <img data-cookieblock-src="https://www.facebook.com/tr?id=123">
+        <template><script type="text/plain" data-category="marketing">gtag('config','AW-123');</script></template>"""
+        got = inspect_tracking_html(html, truncated=True)
+        self.assertEqual(got["status"], "UNKNOWN")
+        self.assertEqual(got["signals"], [])
+        self.assertEqual(got["consent_marked_signals"], [])
+
+    def test_marked_signal_and_unmarked_duplicate_are_not_erased(self):
+        html = """<script type="text/plain" data-category="marketing">gtag('config','AW-123');</script>
+        <script>gtag('config','AW-123');</script>"""
+        got = inspect_tracking_html(html, truncated=True)
+        self.assertEqual(got["status"], "OBSERVED")
+        self.assertEqual(got["signals"], ["google_ads_destination"])
+        self.assertEqual(got["unmarked_signals"], got["consent_marked_signals"])
+
     def test_core_and_private_batch_reuse_html_without_tag_requests(self):
-        html = "<script>gtag('config','AW-123');</script>"
+        html = """<script type="text/plain" data-cookieconsent="marketing">gtag('config','AW-123');</script>"""
         result = analyze_html(html, "https://example.invalid/")
         self.assertEqual(result["advertising_tag_evidence"]["signals"], ["google_ads_destination"])
         calls = []
@@ -73,5 +122,6 @@ class TrackingEvidenceTests(unittest.TestCase):
         status, facts = inspect_site("https://example.invalid/", fetch=fetch)
         self.assertEqual(status, "BEVESTIGD")
         self.assertEqual(facts["advertising_tag_evidence"]["signals"], ["google_ads_destination"])
+        self.assertEqual(facts["advertising_tag_evidence"]["consent_marked_signals"], ["google_ads_destination"])
         self.assertEqual(facts["sales_opportunity"], "NIET_BEWEZEN")
         self.assertEqual(calls, ["https://example.invalid/robots.txt", "https://example.invalid/"])

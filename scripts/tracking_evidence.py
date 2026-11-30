@@ -81,11 +81,29 @@ def _resource_signals(value, found):
                 found.add("meta_conversion_event")
 
 
+_CONSENT_CATEGORIES = frozenset({"preferences", "statistics", "marketing"})
+
+
+def _cookiebot_marked(attrs):
+    categories = {value.strip().lower() for value in
+                  (attrs.get("data-cookieconsent") or "").split(",")}
+    return bool(categories) and categories <= _CONSENT_CATEGORIES
+
+
+def _consent_marked_script(attrs):
+    # Explicit disabled markup only: never infer CMP behavior or consent compliance.
+    # Complianz documents data-category; Cookiebot uses data-cookieconsent.
+    return ((attrs.get("type") or "").strip().lower() == "text/plain" and
+            (_cookiebot_marked(attrs) or
+             (attrs.get("data-category") or "").strip().lower() in _CONSENT_CATEGORIES))
+
+
 class _TagParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.found = set()
-        self.script = False
+        self.consent_marked = set()
+        self.script_target = None
         self.template_depth = 0
 
     def handle_starttag(self, tag, attrs):
@@ -96,21 +114,30 @@ class _TagParser(HTMLParser):
         attrs = dict(attrs)
         if tag == "script":
             kind = (attrs.get("type") or "").strip().lower()
-            self.script = kind in {"", "text/javascript", "application/javascript", "module"} and not attrs.get("src")
+            self.script_target = None
             if kind in {"", "text/javascript", "application/javascript", "module"}:
-                _resource_signals(attrs.get("src"), self.found)
+                target = self.found
+            elif _consent_marked_script(attrs):
+                target = self.consent_marked
+            else:
+                return
+            _resource_signals(attrs.get("src"), target)
+            if not attrs.get("src"):
+                self.script_target = target
         elif tag == "img":
             _resource_signals(attrs.get("src"), self.found)
+            if _cookiebot_marked(attrs):
+                _resource_signals(attrs.get("data-cookieblock-src"), self.consent_marked)
 
     def handle_endtag(self, tag):
         if tag == "template":
             self.template_depth = max(0, self.template_depth - 1)
         elif tag == "script":
-            self.script = False
+            self.script_target = None
 
     def handle_data(self, data):
-        if self.script and not self.template_depth:
-            _script_signals(data, self.found)
+        if self.script_target is not None and not self.template_depth:
+            _script_signals(data, self.script_target)
 
 
 def inspect_tracking_html(html, *, truncated=False):
@@ -119,8 +146,10 @@ def inspect_tracking_html(html, *, truncated=False):
     parser.close()
     return {
         "scope": "static_html_prefix" if truncated else "static_html",
-        "status": "OBSERVED" if parser.found else "UNKNOWN" if truncated else "NOT_OBSERVED",
-        "signals": sorted(parser.found),
+        "status": "OBSERVED" if parser.found or parser.consent_marked else "UNKNOWN" if truncated else "NOT_OBSERVED",
+        "signals": sorted(parser.found | parser.consent_marked),
+        "consent_marked_signals": sorted(parser.consent_marked),
+        "unmarked_signals": sorted(parser.found),
         "campaign_activity": "NOT_RUN",
         "tag_execution": "NOT_RUN",
         "consent_compliance": "NOT_RUN",
