@@ -33,6 +33,29 @@ class TechnicalLeadProbeTests(unittest.TestCase):
         self.assertEqual(facts["ahrefs_paid_api_units"], 0)
         self.assertEqual(facts["sales_opportunity"], "NIET_BEWEZEN")
         self.assertEqual(facts["rendered_ux"], "NOT_RUN")
+        self.assertEqual(facts["review_actions"], ["SEO_METADATA_REVIEW"])
+        self.assertEqual(facts["google_map_link_hint"], "UNKNOWN")
+        self.assertEqual(facts["google_business_profile"], "NOT_RUN")
+        self.assertEqual(facts["chatgpt_business_profile"], "NOT_RUN")
+
+    def test_profile_hint_reuses_captured_html_without_external_fetch(self):
+        from seo_basic_check import analyze_html
+        from unittest.mock import Mock
+        url = "https://example.invalid/"
+        page = '<title>Fixture</title><a href="https://www.google.com/maps/place/fixture">Map</a>'
+        fetch = Mock(side_effect=[
+            SimpleNamespace(status=404, body="", url=url+"robots.txt"),
+            SimpleNamespace(status=200, body=page, url=url,
+                            headers={"Content-Type":"text/html"}, truncated=False)])
+        status, facts = inspect_site(url, fetch=fetch)
+        self.assertEqual(status, "BEVESTIGD")
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(facts["google_map_link_hint"], "OBSERVED")
+        self.assertEqual(facts["google_business_profile"], "NOT_RUN")
+        self.assertEqual(facts["chatgpt_business_profile"], "NOT_RUN")
+        self.assertFalse(analyze_html('<a href="https://google.com.attacker.invalid/maps/place/x">X</a>', url)["google_map_link_seen"])
+        self.assertFalse(analyze_html('<a href="https://google.com/search?q=x">X</a>', url)["google_map_link_seen"])
+        self.assertFalse(analyze_html('<a href="https://google.com@other.invalid/maps/place/x">X</a>', url)["google_map_link_seen"])
 
     def test_private_append_and_readback_no_rewrites(self):
         state={"values":[]}

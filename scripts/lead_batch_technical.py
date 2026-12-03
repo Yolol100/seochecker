@@ -41,6 +41,30 @@ def select_verified(history, evidence, run_id, goal):
     return sorted(records, key=lambda r: r["record_key"])
 
 
+def technical_review(status, facts):
+    if (status != "BEVESTIGD" or not isinstance(facts, dict) or
+            type(facts.get("http_status")) is not int or facts["http_status"] != 200
+            or facts.get("html_truncated") is not False or
+            type(facts.get("title_present")) is not bool or
+            type(facts.get("meta_description_present")) is not bool or
+            not isinstance(facts.get("indexability_blockers"), list) or
+            not isinstance(facts.get("technical_warnings"), list)):
+        return ("NEEDS_EVIDENCE",)
+    if any(not isinstance(v, str) for v in
+           facts["indexability_blockers"] + facts["technical_warnings"]):
+        return ("NEEDS_EVIDENCE",)
+    actions = []
+    if facts["indexability_blockers"]:
+        actions.append("SEO_INDEXABILITY_REVIEW")
+    if not facts["title_present"] or not facts["meta_description_present"]:
+        actions.append("SEO_METADATA_REVIEW")
+    if "canonical wijst niet naar de uiteindelijke pagina-URL" in facts["technical_warnings"]:
+        actions.append("SEO_CANONICAL_REVIEW")
+    # Missing structured data or static tracking is not by itself a problem.
+    # A canonical may be intentional; review is not an instruction to change it.
+    return tuple(actions) or ("NO_TECHNICAL_NEED_PROVEN",)
+
+
 def inspect_site(url, *, fetch=None, analyze=None):
     """Bounded, robots-respecting, SSRF-pinned public HTML proof."""
     if fetch is None:
@@ -86,7 +110,7 @@ def inspect_site(url, *, fetch=None, analyze=None):
         xr = page.headers.get("X-Robots-Tag", "")
         if "noindex" in xr.lower():
             blockers.append("X-Robots-Tag bevat noindex")
-        return "BEVESTIGD", {
+        details = {
             "checked_url": page.url,
             "http_status": page.status,
             "title_present": bool(facts.get("title")),
@@ -100,12 +124,20 @@ def inspect_site(url, *, fetch=None, analyze=None):
             "rendered_ux": "NOT_RUN",
             "booking_conversion": "NOT_RUN",
             "advertising_tag_evidence": tracking or {"status": "NOT_RUN"},
+            "google_map_link_hint": ("OBSERVED" if facts.get("google_map_link_seen") is True else
+                                     "UNKNOWN" if page.truncated or facts.get("google_map_link_seen") is not False
+                                     else "NOT_OBSERVED"),
+            "localbusiness_schema_fields": list(facts.get("jsonld_localbusiness_fields_present") or [])[:8],
+            "online_store_markup_hint": ("OBSERVED" if "OnlineStore" in (facts.get("jsonld_types") or []) else
+                                         "UNKNOWN" if page.truncated else "NOT_OBSERVED"),
             "google_business_profile": "NOT_RUN",
             "chatgpt_business_profile": "NOT_RUN",
             "public_reviews": "NOT_RUN",
             "ahrefs_paid_api_units": 0,
             "sales_opportunity": "NIET_BEWEZEN",
         }
+        details["review_actions"] = list(technical_review("BEVESTIGD", details))
+        return "BEVESTIGD", details
     except Exception:
         # Never log customer URL, site HTML, DNS or credential exception text.
         return "NIET_VERIFIEERBAAR", {"reason": "public_probe_failed"}
