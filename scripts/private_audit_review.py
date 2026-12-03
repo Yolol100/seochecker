@@ -13,34 +13,10 @@ import json
 import os
 import re
 
-from lead_batch_technical import CHECKER, HEADERS, select_verified
+from lead_batch_technical import CHECKER, HEADERS, select_verified, technical_review
 
 MAX_AGE = timedelta(hours=24)
 MAX_ROWS = 10000
-
-
-def technical_review(status, facts):
-    if (status != "BEVESTIGD" or not isinstance(facts, dict) or
-            type(facts.get("http_status")) is not int or facts["http_status"] != 200
-            or facts.get("html_truncated") is not False or
-            type(facts.get("title_present")) is not bool or
-            type(facts.get("meta_description_present")) is not bool or
-            not isinstance(facts.get("indexability_blockers"), list) or
-            not isinstance(facts.get("technical_warnings"), list)):
-        return ("NEEDS_EVIDENCE",)
-    if any(not isinstance(v, str) for v in
-           facts["indexability_blockers"] + facts["technical_warnings"]):
-        return ("NEEDS_EVIDENCE",)
-    actions = []
-    if facts["indexability_blockers"]:
-        actions.append("SEO_INDEXABILITY_REVIEW")
-    if not facts["title_present"] or not facts["meta_description_present"]:
-        actions.append("SEO_METADATA_REVIEW")
-    if "canonical wijst niet naar de uiteindelijke pagina-URL" in facts["technical_warnings"]:
-        actions.append("SEO_CANONICAL_REVIEW")
-    # Missing structured data or static tracking is not by itself a problem.
-    # A canonical may be intentional; review is not an instruction to change it.
-    return tuple(actions) or ("NO_TECHNICAL_NEED_PROVEN",)
 
 
 def review_batch(records, audits, run_id, *, now=None):
