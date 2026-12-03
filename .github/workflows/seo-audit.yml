@@ -78,6 +78,24 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Temporary PR-only lock regeneration evidence
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp package-lock.json "$RUNNER_TEMP/lock-before.json"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node <<'NODE'
+          const before = require(process.env.RUNNER_TEMP + '/lock-before.json');
+          const after = require('./package-lock.json');
+          const changes = {};
+          for (const key of new Set([...Object.keys(before.packages), ...Object.keys(after.packages)])) {
+            if (JSON.stringify(before.packages[key]) !== JSON.stringify(after.packages[key])) changes[key] = after.packages[key] ?? null;
+          }
+          const header = {...after}; delete header.packages;
+          console.log('LOCK_UPDATE=' + JSON.stringify({header, changes, order:Object.keys(after.packages)}));
+          NODE
+          git restore -- package-lock.json
       - name: Install locked Node tooling
         if: github.event_name != 'workflow_dispatch' || inputs.trusted_render_target == true
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -92,15 +110,15 @@ jobs:
           node <<'NODE'
           const pkg = require('./package.json');
           const lock = require('./package-lock.json');
-          for (const [dep,version] of Object.entries({glob:'14.0.3',minimatch:'11.0.4'})) {
+          for (const [dep,version] of Object.entries({glob:'14.0.6',minimatch:'11.0.8',ws:'8.23.0'})) {
             if (pkg.overrides?.[dep] !== version) throw Error('Missing secure override: ' + dep);
             const nodes = Object.entries(lock.packages).filter(([path]) => path === 'node_modules/' + dep || path.endsWith('/node_modules/' + dep));
             if (!nodes.length || nodes.some(([,value]) => value.version !== version)) throw Error('Vulnerable lockfile entry: ' + dep);
-            if (require('./node_modules/' + dep + '/package.json').version !== version) throw Error('Installed dependency differs: ' + dep);
+            if (nodes.some(([path]) => require('./' + path + '/package.json').version !== version)) throw Error('Installed dependency differs: ' + dep);
           }
           console.log('Lighthouse transitive dependency pins validated');
           NODE
-          npm ls glob minimatch lighthouse
+          npm ls glob minimatch ws lighthouse
       - name: Verify locked Lighthouse version
         if: github.event_name != 'workflow_dispatch' || inputs.trusted_render_target == true
         run: node -e "const declared=require('./package.json').dependencies.lighthouse; const locked=require('./package-lock.json').packages['node_modules/lighthouse'].version; const installed=require('./node_modules/lighthouse/package.json').version; if(declared!==locked || locked!==installed) { console.error('Lighthouse dependency and lockfile mismatch'); process.exit(1); }"
