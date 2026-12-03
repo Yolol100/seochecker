@@ -151,28 +151,20 @@ def _get(conn, base, name):
 
 
 def _tab_id(conn, base):
-    response = conn.get(base + "?fields=sheets(properties(sheetId,title))", timeout=20)
+    response = conn.get(base + "?fields=sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))", timeout=20)
     if response.status_code != 200:
         raise RuntimeError("private_tab_metadata_failed")
     tabs = [t["properties"] for t in response.json().get("sheets", [])]
-    found = [t["sheetId"] for t in tabs if t["title"] == TAB]
-    if len(found) > 1:
-        raise RuntimeError("private_duplicate_tab")
-    if found:
-        return found[0]
-    created = conn.post(base + ":batchUpdate", json={"requests": [{"addSheet": {
-        "properties": {"title": TAB, "gridProperties": {"rowCount": 10000,
-                                               "columnCount": len(HEADERS), "frozenRowCount": 1}}
-    }}]}, timeout=30)
-    if created.status_code != 200:
-        raise RuntimeError("private_add_tab_failed")
-    sheets = created.json().get("replies") or []
-    if len(sheets) != 1:
-        raise RuntimeError("private_add_tab_readback_invalid")
-    sid = sheets[0].get("addSheet", {}).get("properties", {}).get("sheetId")
-    if not isinstance(sid, int):
-        raise RuntimeError("private_add_tab_readback_invalid")
-    return sid
+    found = [t for t in tabs if t["title"] == TAB]
+    if len(found) != 1:
+        raise RuntimeError("private_audit_tab_missing_or_duplicate")
+    tab = found[0]
+    grid = tab.get("gridProperties", {})
+    rows = grid.get("rowCount")
+    if (type(tab.get("sheetId")) is not int or type(rows) is not int or
+            not 1 <= rows <= 10000 or grid.get("columnCount") != len(HEADERS)):
+        raise RuntimeError("private_audit_grid_invalid")
+    return tab["sheetId"], rows
 
 
 def _cells(rows):
@@ -180,52 +172,49 @@ def _cells(rows):
                         for x in row]} for row in rows]
 
 
-def store_private_evidence(conn, base, proposed):
-    """Append-only private readback: never erase an existing audit or lead."""
-    if not proposed or len(proposed) > MAX_GOAL or any(len(r) != len(HEADERS) for r in proposed):
-        raise ValueError("private_audit_rows_invalid")
-    sid = _tab_id(conn, base)
-    current = _get(conn, base, TAB + "!A1:G10000")
-    if current and current[0] != list(HEADERS):
-        raise RuntimeError("private_audit_headers_invalid")
-    existing = {}
-    for row in current[1:]:
-        if len(row) != len(HEADERS):
+def _index_audit_rows(rows):
+    if not isinstance(rows, list):
+        raise RuntimeError("private_audit_rows_invalid")
+    indexed = {}
+    for row in rows:
+        if (not isinstance(row, (list, tuple)) or len(row) != len(HEADERS)
+                or any(not isinstance(value, str) or not value for value in row)):
             raise RuntimeError("private_audit_row_invalid")
-        k = (row[0], row[1], row[3])
-        if k in existing:
+        key = (row[0], row[1], row[3])
+        if key in indexed:
             raise RuntimeError("private_audit_duplicate")
-        existing[k] = row
-    to_append = []
-    for row in proposed:
-        k = (row[0], row[1], row[3])
-        if k in existing:
-            if existing[k] != row:
-                # Existing historical audit must never be silently overwritten.
-                # A rerun with new checked_at is not an idempotent replay.
-                continue
-        else:
-            to_append.append(row)
-    requests = []
-    if not current:
-        requests.append({"updateCells": {"range": {"sheetId": sid,
-            "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": 0,
-            "endColumnIndex": len(HEADERS)}, "rows": _cells([HEADERS]),
-            "fields": "userEnteredValue"}})
+        indexed[key] = list(row)
+    return indexed
+
+
+def store_private_evidence(conn, base, proposed):
+    """Append-only exact readback on the existing authorized audit schema."""
+    if not isinstance(proposed, list) or not proposed or len(proposed) > MAX_GOAL:
+        raise ValueError("private_audit_rows_invalid")
+    desired = _index_audit_rows(proposed)
+    sid, capacity = _tab_id(conn, base)
+    current = _get(conn, base, TAB + "!A1:G10000")
+    if not current or current[0] != list(HEADERS):
+        raise RuntimeError("private_audit_headers_invalid")
+    existing = _index_audit_rows(current[1:])
+    for key, row in desired.items():
+        if key in existing and existing[key] != row:
+            raise RuntimeError("private_audit_conflicting_replay")
+    expected = dict(existing)
+    expected.update(desired)
+    if len(expected) + 1 > capacity:
+        raise RuntimeError("private_audit_capacity_exceeded")
+    to_append = [row for key, row in desired.items() if key not in existing]
     if to_append:
-        requests.append({"appendCells": {"sheetId": sid, "rows": _cells(to_append),
-                                           "fields": "userEnteredValue"}})
-    if requests:
-        response = conn.post(base + ":batchUpdate", json={"requests": requests}, timeout=45)
+        response = conn.post(base + ":batchUpdate", json={"requests": [
+            {"appendCells": {"sheetId": sid, "rows": _cells(to_append),
+                             "fields": "userEnteredValue"}}]}, timeout=45)
         if response.status_code != 200:
             raise RuntimeError("private_audit_write_failed")
     got = _get(conn, base, TAB + "!A1:G10000")
     if not got or got[0] != list(HEADERS):
         raise RuntimeError("private_audit_readback_headers_invalid")
-    keys = {(r[0], r[1], r[3]): r for r in got[1:] if len(r) == len(HEADERS)}
-    if not all((r[0], r[1], r[3]) in keys and
-               keys[(r[0], r[1], r[3])][2] == r[2]
-               for r in proposed):
+    if _index_audit_rows(got[1:]) != expected:
         raise RuntimeError("private_audit_readback_failed")
     return len(to_append)
 
