@@ -28,7 +28,7 @@ The safe HTML core and private owner lead-batch report expose `advertising_tag_e
 
 ## Private preparation candidate
 
-See [compact preparation contract](docs/free-search-followup.md). The existing private audit includes review actions and first-party map hints. No external search provider, extra crawl, claim or commercial score. Private audit storage uses the existing bounded schema only; duplicate keys, changed replays, malformed readback and insufficient capacity fail closed. No existing audit is rewritten.
+See [compact preparation contract](docs/free-search-followup.md). The existing private audit includes review actions and first-party map hints. No external search provider, extra crawl, claim or commercial score. Private audit storage uses the existing bounded schema only; duplicate keys, changed replays, malformed readback and insufficient capacity fail closed. No existing audit is rewritten. Private lead SEO follows the same final robots host comparison as UX for the exact www/non-www alias, applying the fetched rules to the original target ([RFC 9309 §2.3.1.2](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.3.1.2)); unrelated final hosts, credentials, nonstandard ports and query-bearing targets remain blocked. No stored URL or prior audit is changed.
 
 ## Two safety levels
 
