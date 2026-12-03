@@ -26,6 +26,22 @@ GOOGLEBOT_SEARCH_LIMIT_SOURCE = "https://developers.google.com/search/docs/crawl
 GOOGLEBOT_SEARCH_LIMIT_CHECKED_AT = "2026-09-18"
 
 
+def google_map_link_hint(value):
+    """Recognize first-party map links without following them or storing IDs."""
+    try:
+        parsed = urlparse(value)
+        if (parsed.scheme not in {"http", "https"} or parsed.username is not None
+                or parsed.password is not None or parsed.port not in {None, 80, 443}):
+            return False
+        host = parsed.hostname or ""
+        if host in {"maps.app.goo.gl", "g.page", "maps.google.com", "maps.google.nl"}:
+            return bool(parsed.path.strip("/") or parsed.query)
+        return (host in {"google.com", "www.google.com", "google.nl", "www.google.nl"}
+                and (parsed.path == "/maps" or parsed.path.startswith("/maps/")))
+    except (TypeError, ValueError):
+        return False
+
+
 class PageParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -37,6 +53,7 @@ class PageParser(HTMLParser):
         self.h1s = []
         self.meta = []
         self.links = []
+        self.google_map_link_seen = False
         self.jsonld_raw = []
         self._jsonld_parts = []
 
@@ -52,6 +69,8 @@ class PageParser(HTMLParser):
             self.meta.append(attrs)
         elif tag == "link":
             self.links.append(attrs)
+        elif tag == "a" and not self.google_map_link_seen:
+            self.google_map_link_seen = google_map_link_hint(attrs.get("href", ""))
         elif tag == "script" and attrs.get("type", "").lower() == "application/ld+json":
             self.in_jsonld = True
             self._jsonld_parts = []
@@ -279,7 +298,7 @@ def analyze_html(html, base_url, *, truncated=False):
     if duplicates: warnings.append("dubbele hreflang-taalcodes gevonden")
     if invalid: warnings.append("ongeldige of niet-herkende hreflang-taalcodes gevonden")
     if hreflang and not hreflang_self_reference: warnings.append("hreflang mist zelfverwijzing voor de huidige URL")
-    return {"advertising_tag_evidence": inspect_tracking_html(html, truncated=truncated), "title": title, "title_length": len(title), "meta_descriptions": descriptions, "meta_description_lengths": [len(value) for value in descriptions], "robots": robots, "googlebot": googlebot, "h1": parser.h1s, "h1_count": len(parser.h1s), "canonical": canonical, "canonical_self_referencing": len(canonical) == 1 and _normalize_url(canonical[0]) == _normalize_url(base_url), "hreflang": hreflang, "hreflang_duplicate_languages": duplicates, "hreflang_invalid_languages": invalid, "hreflang_self_reference": hreflang_self_reference, "pagination_next": pagination_next, "pagination_prev": pagination_prev, "jsonld_blocks": len(parser.jsonld_raw), "jsonld_types": sorted(jsonld_types), "jsonld_localbusiness_fields_present": sorted(jsonld_localbusiness_fields), "jsonld_errors": jsonld_errors, "indexability_blockers": blockers, "warnings": warnings}
+    return {"google_map_link_seen": parser.google_map_link_seen, "advertising_tag_evidence": inspect_tracking_html(html, truncated=truncated), "title": title, "title_length": len(title), "meta_descriptions": descriptions, "meta_description_lengths": [len(value) for value in descriptions], "robots": robots, "googlebot": googlebot, "h1": parser.h1s, "h1_count": len(parser.h1s), "canonical": canonical, "canonical_self_referencing": len(canonical) == 1 and _normalize_url(canonical[0]) == _normalize_url(base_url), "hreflang": hreflang, "hreflang_duplicate_languages": duplicates, "hreflang_invalid_languages": invalid, "hreflang_self_reference": hreflang_self_reference, "pagination_next": pagination_next, "pagination_prev": pagination_prev, "jsonld_blocks": len(parser.jsonld_raw), "jsonld_types": sorted(jsonld_types), "jsonld_localbusiness_fields_present": sorted(jsonld_localbusiness_fields), "jsonld_errors": jsonld_errors, "indexability_blockers": blockers, "warnings": warnings}
 
 
 def fetch(url, timeout=20, *, max_bytes=8_000_000, allow_truncate=False, accept_encoding=None):
