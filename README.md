@@ -26,9 +26,9 @@ The default branch never stores client truth, GSC/Ahrefs exports, target invento
 
 The safe HTML core and private owner lead-batch report expose `advertising_tag_evidence`: fixed labels for visible Google Ads destinations/conversion or remarketing endpoints, and Meta Pixel configuration/library/conversion events. The same bounded HTML is reused; no added requests, API keys, raw IDs or executed tags. Plain GA/GTM, comments and unrelated hosts are not advertising evidence. `NOT_OBSERVED` only describes inspected markup; a truncated negative is `UNKNOWN`. Campaign activity, tag execution, consent compliance and landing-page quality remain `NOT_RUN`. Explicit disabled Cookiebot (`data-cookieconsent`, `data-cookieblock-src`) and Complianz (`data-category`, `type=text/plain`) markup is inspected separately: `signals` is the union of `consent_marked_signals` and `unmarked_signals`. This records markup only, not consent behavior or tag execution. Unmarked plain-text scripts, unsupported markers, comments, templates and ordinary analytics remain excluded. Dynamic containers, server-side tags and other consent-gated markup may not be visible. Markup references: [Cookiebot manual blocking](https://support.cookiebot.com/hc/en-us/articles/4405978132242-Manual-cookie-blocking), [Complianz developer guide](https://complianz.io/help/wordpress/configuration/developers-guide-for-third-party-integrations/). Sources: [Google tag destinations](https://developers.google.com/tag-platform/gtagjs/configure), [conversion events](https://developers.google.com/tag-platform/devguides/conversions), [Meta Pixel](https://www.facebook.com/business/tools/meta-pixel).
 
-## Free-search follow-up candidate
+## Private preparation candidate
 
-See [free-search follow-up contract](docs/free-search-followup.md) for the opt-in public transport canary and read-only automatic technical review. No active provider or production workflow, search hints never prove website absence or profile ownership.
+See [compact preparation contract](docs/free-search-followup.md). The existing private audit includes review actions and first-party map hints. No external search provider, extra crawl, claim or commercial score.
 
 ## Two safety levels
 
