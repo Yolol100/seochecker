@@ -58,12 +58,12 @@ class TechnicalLeadProbeTests(unittest.TestCase):
         self.assertFalse(analyze_html('<a href="https://google.com@other.invalid/maps/place/x">X</a>', url)["google_map_link_seen"])
 
     def test_private_append_and_readback_no_rewrites(self):
-        state={"values":[]}
+        state={"values":[list(HEADERS)]}
         conn=Mock()
         def get(url, **kw):
             resp=Mock(status_code=200)
             if "?fields=" in url:
-                resp.json.return_value={"sheets":[{"properties":{"title":"OpportunityAudits","sheetId":1}}]}
+                resp.json.return_value={"sheets":[{"properties":{"title":"OpportunityAudits","sheetId":1,"gridProperties":{"rowCount":10000,"columnCount":len(HEADERS)}}}]}
             else:
                 resp.json.return_value={"values":state["values"]}
             return resp
