@@ -57,6 +57,63 @@ class TechnicalLeadProbeTests(unittest.TestCase):
         self.assertFalse(analyze_html('<a href="https://google.com/search?q=x">X</a>', url)["google_map_link_seen"])
         self.assertFalse(analyze_html('<a href="https://google.com@other.invalid/maps/place/x">X</a>', url)["google_map_link_seen"])
 
+    def test_www_alias_robots_policy_is_applied_to_original_url(self):
+        for initial, alias in (
+                ("https://example.invalid/", "https://www.example.invalid/"),
+                ("https://www.example.invalid/", "https://example.invalid/")):
+            with self.subTest(initial=initial):
+                fetch = Mock(side_effect=[
+                    SimpleNamespace(status=200, url=alias + "robots.txt",
+                                    body="User-agent: *\nDisallow: /"),
+                ])
+                self.assertEqual(inspect_site(initial, fetch=fetch),
+                                 ("NOT_RUN", {"reason": "robots_disallowed"}))
+                self.assertEqual(fetch.call_count, 1)
+                for status, body in ((404, ""), (200, "User-agent: *\nAllow: /")):
+                    fetch = Mock(side_effect=[
+                        SimpleNamespace(status=status, body=body, url=alias+"robots.txt"),
+                        SimpleNamespace(status=200, body="<html></html>", url=alias,
+                            headers={"Content-Type":"text/html"}, truncated=False),
+                    ])
+                    result, facts = inspect_site(initial, fetch=fetch,
+                                                analyze=lambda *args: {})
+                    self.assertEqual(result, "BEVESTIGD")
+                    self.assertEqual(fetch.call_count, 2)
+                    self.assertEqual(facts["checked_url"], alias)
+
+    def test_robots_alias_does_not_allow_unrelated_hosts_credentials_or_ports(self):
+        for final in ("https://other.invalid/robots.txt",
+                      "https://example.invalid.other.invalid/robots.txt",
+                      "https://shop.example.invalid/robots.txt",
+                      "https://user@www.example.invalid/robots.txt",
+                      "https://www.example.invalid:8443/robots.txt"):
+            with self.subTest(final=final):
+                fetch = Mock(return_value=SimpleNamespace(status=404, url=final, body=""))
+                self.assertEqual(inspect_site("https://example.invalid/", fetch=fetch),
+                                 ("NIET_VERIFIEERBAAR", {"reason":"robots_cross_origin"}))
+                self.assertEqual(fetch.call_count, 1)
+
+    def test_query_fragment_credentials_and_nonstandard_port_still_block(self):
+        for url in ("https://example.invalid/?utm_source=fixture",
+                    "https://example.invalid/?id=123",
+                    "https://example.invalid/#fragment",
+                    "https://user@example.invalid/",
+                    "https://example.invalid:8443/"):
+            with self.subTest(url=url):
+                fetch = Mock()
+                self.assertEqual(inspect_site(url, fetch=fetch),
+                                 ("NIET_VERIFIEERBAAR", {"reason":"invalid_origin"}))
+                fetch.assert_not_called()
+
+    def test_www_alias_with_unavailable_robots_still_blocks(self):
+        for code in (403, 429, 503):
+            with self.subTest(code=code):
+                fetch = Mock(return_value=SimpleNamespace(status=code,
+                    url="https://www.example.invalid/robots.txt", body=""))
+                self.assertEqual(inspect_site("https://example.invalid/", fetch=fetch),
+                                 ("NIET_VERIFIEERBAAR", {"reason":"robots_unavailable"}))
+                self.assertEqual(fetch.call_count, 1)
+
     def test_private_append_and_readback_no_rewrites(self):
         state={"values":[list(HEADERS)]}
         conn=Mock()

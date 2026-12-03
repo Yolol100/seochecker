@@ -77,12 +77,21 @@ def inspect_site(url, *, fetch=None, analyze=None):
         parsed = urlsplit(url)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             return "NIET_VERIFIEERBAAR", {"reason": "invalid_origin"}
-        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        if (parsed.username or parsed.password or parsed.query or parsed.fragment
+                or parsed.port not in (None, 80, 443)):
             return "NIET_VERIFIEERBAAR", {"reason": "invalid_origin"}
         robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
         robots = fetch(robots_url, timeout=12, max_bytes=100_000,
                        headers={"User-Agent": BOT})
-        if urlsplit(robots.url).hostname != parsed.hostname:
+        # Align the private SEO gate with the existing UX www-alias policy.
+        # RFC 9309 applies a redirected robots policy to the initial authority.
+        # Never accept an unrelated host, credentialed URL or unusual port.
+        final_robots = urlsplit(robots.url)
+        if (final_robots.scheme not in {"http", "https"} or not final_robots.hostname
+                or final_robots.username or final_robots.password
+                or final_robots.port not in (None, 80, 443)
+                or final_robots.hostname.removeprefix("www.") !=
+                   parsed.hostname.removeprefix("www.")):
             return "NIET_VERIFIEERBAAR", {"reason": "robots_cross_origin"}
         if robots.status == 200:
             robot_parser = RobotFileParser()
