@@ -109,3 +109,5 @@ python3 -m py_compile scripts/*.py tests/*.py
 ## License
 
 This repository currently has no open-source license. Reuse or distribution requires explicit permission from the rights holder.
+
+<!-- Temporary administrator CI enforcement canary; do not merge. -->
