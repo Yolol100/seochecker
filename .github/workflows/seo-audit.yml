@@ -92,7 +92,7 @@ jobs:
           node <<'NODE'
           const pkg = require('./package.json');
           const lock = require('./package-lock.json');
-          for (const [dep,version] of Object.entries({glob:'14.0.6',minimatch:'11.0.8',ws:'8.23.0'})) {
+          for (const [dep,version] of Object.entries({glob:'14.0.6',minimatch:'11.0.10',ws:'8.23.0'})) {
             if (pkg.overrides?.[dep] !== version) throw Error('Missing secure override: ' + dep);
             const nodes = Object.entries(lock.packages).filter(([path]) => path === 'node_modules/' + dep || path.endsWith('/node_modules/' + dep));
             if (!nodes.length || nodes.some(([,value]) => value.version !== version)) throw Error('Vulnerable lockfile entry: ' + dep);
