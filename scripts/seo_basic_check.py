@@ -249,6 +249,61 @@ def robots_crawlability(policy: dict, url: str, user_agent: str = "googlebot") -
     }
 
 
+def ai_robots_policy_observation(origin_evidence: dict, url: str) -> dict:
+    """Evaluate named robots tokens against the already fetched rules, not provider behavior."""
+    tokens = {
+        "oai-searchbot": "search",
+        "gptbot": "model_training",
+        "claude-searchbot": "search",
+        "claudebot": "model_training",
+        "claude-user": "user_requested_fetch",
+        "google-extended": "training_and_non_search_grounding_control",
+        "__usage_ai-training": "shared_training_preference_signal",
+    }
+    robots = origin_evidence.get("robots_txt") or {}
+    policy = origin_evidence.get("robots_policy")
+    if origin_evidence.get("robots_parse_error"):
+        state = "parse_error"
+    elif robots.get("status") != 200:
+        state = "non_200_or_unavailable"
+    elif robots.get("body_truncated") is not False:
+        state = "incomplete_or_unknown_body"
+    elif str(robots.get("content_type") or "").split(";", 1)[0].strip().lower() != "text/plain":
+        state = "unverified_media_type"
+    elif not robots.get("final_url") or _origin_key(robots["final_url"]) != _origin_key(url):
+        state = "redirected_or_unverified_origin"
+    elif not isinstance(policy, dict) or not isinstance(policy.get("groups"), list):
+        state = "missing_parsed_policy"
+    else:
+        state = "rules_observed"
+    agents = {}
+    for token, purpose in tokens.items():
+        explicit = None
+        decision = None
+        if state == "rules_observed":
+            explicit = any(token in (g.get("agents") or []) for g in policy["groups"])
+            # Shared training preferences are a distinct explicit signal, not a wildcard crawler.
+            if token != "__usage_ai-training" or explicit:
+                decision = robots_crawlability(policy, url, token)
+        agents[token] = {
+            "purpose": purpose,
+            "explicit_group": explicit,
+            "allowed_by_observed_rules": decision["allowed"] if decision else None,
+            "matched_rule": decision["matched_rule"] if decision else None,
+        }
+    return {
+        "state": state,
+        "agents": agents,
+        "basis": "same_origin_complete_robots_txt_as_fetched_by_seochecker",
+        "limitation": (
+            "Observed token rules only; no provider request, actual access, training use, "
+            "indexing, citation, ranking or Search Console generative-AI setting verified. "
+            "Shared training preference is reported separately, not inferred as an effective "
+            "provider decision. ChatGPT-User is excluded because robots rules may not apply."
+        ),
+    }
+
+
 def robots_fetch_interpretation(status) -> dict:
     try:
         code = int(status) if status is not None else None
@@ -439,6 +494,7 @@ def run(url, origin_cache: dict | None = None):
     if _x_robots_has_noindex(page.get("x_robots_tag")): result.setdefault("indexability_blockers", []).append("X-Robots-Tag bevat noindex voor Googlebot")
     origin_evidence = _origin_evidence(final_url, origin_cache)
     result.update(origin_evidence)
+    result["robots_ai_policy"] = ai_robots_policy_observation(origin_evidence, final_url)
     result["crawlability_blockers"] = []
     robots_fetch = origin_evidence.get("robots_fetch_interpretation") or {}
     if origin_evidence.get("robots_parse_error"):

@@ -6,7 +6,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from seo_basic_check import _parse_robots, analyze_html, fetch, googlebot_fetch_limit_evidence, robots_crawlability, robots_fetch_interpretation
+from seo_basic_check import _parse_robots, ai_robots_policy_observation, analyze_html, fetch, googlebot_fetch_limit_evidence, robots_crawlability, robots_fetch_interpretation, run
 
 
 class AnalyzeHtmlTests(unittest.TestCase):
@@ -129,6 +129,81 @@ class RobotsCrawlabilityTests(unittest.TestCase):
             with self.subTest(status=status):
                 self.assertEqual(robots_fetch_interpretation(status)["state"], "rules_available")
 
+
+
+class AiRobotsPolicyTests(unittest.TestCase):
+    URL = "https://example.com/private/page"
+
+    def observation(self, body, **overrides):
+        robots = {
+            "status": 200,
+            "content_type": "text/plain; charset=utf-8",
+            "final_url": "https://example.com/robots.txt",
+            "body_truncated": False,
+        }
+        robots.update(overrides)
+        return ai_robots_policy_observation(
+            {"robots_txt": robots, "robots_policy": _parse_robots(body)}, self.URL
+        )
+
+    def test_independent_search_training_and_shared_tokens(self):
+        result = self.observation(
+            "User-agent: *\nDisallow: /private/\n"
+            "User-agent: OAI-SearchBot\nAllow: /private/\n"
+            "User-agent: GPTBot\nDisallow: /\n"
+            "User-agent: ClaudeBot\nAllow: /\n"
+            "User-agent: __usage_ai-training\nDisallow: /\n"
+        )
+        self.assertEqual(result["state"], "rules_observed")
+        agents = result["agents"]
+        self.assertTrue(agents["oai-searchbot"]["allowed_by_observed_rules"])
+        self.assertFalse(agents["gptbot"]["allowed_by_observed_rules"])
+        self.assertTrue(agents["claudebot"]["allowed_by_observed_rules"])
+        self.assertFalse(agents["claude-searchbot"]["allowed_by_observed_rules"])
+        self.assertFalse(agents["__usage_ai-training"]["allowed_by_observed_rules"])
+        self.assertFalse(agents["google-extended"]["explicit_group"])
+        self.assertNotIn("chatgpt-user", agents)
+
+    def test_unspecified_shared_token_not_inferred_from_wildcard(self):
+        agents = self.observation("User-agent: *\nDisallow: /\n")["agents"]
+        self.assertIsNone(agents["__usage_ai-training"]["allowed_by_observed_rules"])
+        self.assertFalse(agents["__usage_ai-training"]["explicit_group"])
+
+    def test_unknown_response_does_not_imply_access(self):
+        for overrides in (
+            {"status": 403}, {"status": 404}, {"status": 429}, {"status": 503},
+            {"status": 206}, {"body_truncated": True}, {"body_truncated": None},
+            {"content_type": "text/html"}, {"content_type": ""},
+            {"final_url": "https://other.example/robots.txt"}, {"final_url": None},
+        ):
+            with self.subTest(overrides=overrides):
+                result = self.observation("", **overrides)
+                self.assertNotEqual(result["state"], "rules_observed")
+                self.assertTrue(all(a["allowed_by_observed_rules"] is None for a in result["agents"].values()))
+
+    def test_parse_error_is_unknown(self):
+        result = ai_robots_policy_observation({"robots_parse_error": "invalid"}, self.URL)
+        self.assertEqual(result["state"], "parse_error")
+        self.assertIsNone(result["agents"]["gptbot"]["allowed_by_observed_rules"])
+
+    def test_run_reuses_origin_cache_and_does_not_change_google_indexability(self):
+        def fake_probe(url, *args, **kwargs):
+            base = {"status": 200, "final_url": url, "body_truncated": False, "body_bytes_observed": 50}
+            if url.endswith("/robots.txt"):
+                return dict(base, content_type="text/plain", body="User-agent: GPTBot\nDisallow: /\n")
+            if url.endswith("/sitemap.xml"):
+                return dict(base, content_type="application/xml", body="")
+            return dict(base, content_type="text/html", body="<html><head><title>Test</title></head><body><h1>Test</h1></body></html>")
+        cache = {}
+        with patch("seo_basic_check.probe", side_effect=fake_probe) as probe_mock:
+            first = run(self.URL, origin_cache=cache)
+            second = run("https://example.com/second", origin_cache=cache)
+        self.assertEqual(probe_mock.call_count, 4)
+        for record in (first, second):
+            self.assertFalse(record["robots_ai_policy"]["agents"]["gptbot"]["allowed_by_observed_rules"])
+            self.assertTrue(record["robots_googlebot"]["allowed"])
+            self.assertEqual(record["indexability_blockers"], [])
+            self.assertEqual(record["crawlability_blockers"], [])
 
 
 class GooglebotFetchLimitTests(unittest.TestCase):
