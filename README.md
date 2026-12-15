@@ -30,6 +30,8 @@ The safe HTML core and private owner lead-batch report expose `advertising_tag_e
 
 See [compact preparation contract](docs/free-search-followup.md). The existing private audit includes review actions and first-party map hints. No external search provider, extra crawl, claim or commercial score. Private audit storage uses the existing bounded schema only; duplicate keys, changed replays, malformed readback and insufficient capacity fail closed. No existing audit is rewritten. Private lead SEO follows the same final robots host comparison as UX for the exact www/non-www alias, applying the fetched rules to the original target ([RFC 9309 §2.3.1.2](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.3.1.2)); unrelated final hosts, credentials, nonstandard ports and query-bearing targets remain blocked. No stored URL or prior audit is changed.
 
+The optional historical lead audit is invoked by the same authorized Leadscanner workflow against its exact previously verified cohort of 100, 200 or 300. The SEO-owned workflow observes only missing technical evidence; Designchecker separately observes missing UX evidence after the SEO job. Both use the existing append-only private writer, fresh suppression checks and exact readback, with no new discovery or client data in GitHub.
+
 ## Two safety levels
 
 **Safe bounded core** works on a maximum of 500 explicit public URLs. Repository-owned HTTP follows every redirect through `scripts/safe_http.py`: all DNS answers must be globally routable and each TCP connection is pinned to a validated IP while Host/SNI keeps the original hostname.
