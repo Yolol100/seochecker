@@ -6,6 +6,11 @@ on:
       lead_goal:
         required: true
         type: string
+      source_run:
+        description: Optional exact prior verified Leadscanner run for standalone audit
+        required: false
+        type: string
+        default: ''
       source_ref:
         description: Immutable seochecker source commit matching the pinned workflow call
         required: true
@@ -32,9 +37,10 @@ jobs:
       github.event.issue.number == 1720 &&
       !github.event.issue.pull_request &&
       github.event.comment.user.login == 'Yolol100' &&
-      startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')
+      ((inputs.source_run == '' && startsWith(github.event.comment.body, 'LEADS_CHAT_V2:VERIFIED_GOAL_')) ||
+       (inputs.source_run != '' && startsWith(github.event.comment.body, 'LEADS_CHAT_V2:AUDIT_EXISTING_')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 350
     steps:
       - name: Checkout the pinned SEO evidence implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -60,8 +66,13 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/leadscanner/scripts:${{ github.workspace }}/seochecker/scripts
           EXPECTED_LEAD_GOAL: ${{ inputs.lead_goal }}
+          EXPECTED_SOURCE_RUN: ${{ inputs.source_run }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LEAD_REGISTRY_SERVICE_ACCOUNT_JSON: ${{ secrets.LEAD_REGISTRY_SERVICE_ACCOUNT_JSON }}
         run: |
           python3 -m py_compile seochecker/scripts/lead_batch_technical.py
-          python3 seochecker/scripts/lead_batch_technical.py
+          if [ -n "$EXPECTED_SOURCE_RUN" ]; then
+            python3 seochecker/scripts/lead_existing_audit.py
+          else
+            python3 seochecker/scripts/lead_batch_technical.py
+          fi

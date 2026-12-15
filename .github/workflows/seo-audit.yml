@@ -124,6 +124,19 @@ jobs:
           python3 -c 'import json,os; data=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"lighthouse-summary.json"))); assert data["run_count"] == 3'
       - name: Test checker
         run: python3 -m unittest discover -s tests -v
+      - name: Checkout stable Leadscanner fixture contract
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Yolol100/Leadscanner
+          ref: 8b4c12eddd239df8fac589ee4a0c587dd5bac28c
+          path: .test-leadscanner
+          persist-credentials: false
+      - name: Test historical private audit with synthetic fixture only
+        if: github.event_name == 'pull_request'
+        env:
+          PYTHONPATH: scripts:.test-leadscanner/scripts:.test-leadscanner/tests
+        run: python3 tests/integration_existing_lead_audit.py
       - name: Compile Python
         run: python3 -m py_compile scripts/*.py tests/*.py
 
