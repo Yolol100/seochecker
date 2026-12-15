@@ -24,7 +24,7 @@
     {"id":"nu-html-checker","version":"official-latest-digest-verified","trigger_when":"every technical audit; resolve the current official validator/validator latest vnu.jar and verify its GitHub release SHA-256 before local-only validation","outputs":["reports/vnu-tool-metadata.json","reports/w3c-nu.json"]},
     {"id":"evidence-manifest","version":"1.2","trigger_when":"every technical audit","outputs":["reports/evidence-manifest.json"]},
     {"id":"page-expectations","version":"3","trigger_when":"explicit post-publication expectations are supplied","outputs":["caller-selected JSON report"]},
-    {"id":"private-owner-lead-batch","version":"1.5","trigger_when":"owner-only completed verified lead goal, called as pinned reusable workflow","outputs":["private Google Sheets OpportunityAudits including evidence-backed review actions and first-party map link hints; anonymous aggregate counts only"]}
+    {"id":"private-owner-lead-batch","version":"1.5","trigger_when":"owner-only completed verified lead goal or explicit historical cohort, called as pinned reusable workflow","outputs":["private Google Sheets OpportunityAudits including evidence-backed review actions and first-party map link hints; anonymous aggregate counts only"]}
   ],
   "input_contract": {
     "owner": "seo",
